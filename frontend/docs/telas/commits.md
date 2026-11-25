@@ -21,13 +21,13 @@ Lista dos commits importados, agrupada por repositório ou por data, com busca, 
 3. Barra de controle (`:47-244`):
    - abas "Por Repositório" e "Linha do Tempo (Data)" com contadores;
    - caixa de busca (mensagem, SHA, autor ou repositório);
-   - chips: Todos, "Na Fila" (só se há jobs ativos) e um por repositório (com selo de fila);
+   - chips: Todos, "Na Fila" (só se há jobs ativos), "Falta print" (só se algum commit tem atividade de tela sem print) e um por repositório (com selo de fila);
    - faixa de "Filtros ativos" com remoção individual e "Limpar Filtros";
    - "Seleção em lote": Selecionar Todos, Apenas Analisados, Apenas Pendentes, contador e Limpar.
 4. Mensagem "Nenhum commit encontrado" quando os filtros zeram a lista (`:247`).
 5. Visão por repositório (`:255`): um card por repositório, colapsável, com checkbox de repositório, badges (na fila, analisados, pendentes, HPA) e as linhas de commit.
 6. Visão por data (`:484`): grupos por dia ("31 Ago, 2026") com as linhas de commit e uma tag clicável do repositório.
-7. Linha de commit: checkbox, avatar com iniciais, mensagem, badges (Analisado/Pendente, `enviadas/total env.`, "Análise na fila", "N na fila"), autor e tempo relativo, e os botões excluir, copiar SHA e abrir detalhes (olho).
+7. Linha de commit: checkbox, avatar com iniciais, assunto do commit (só a 1ª linha; a mensagem inteira no `title`), badges (Analisado/Pendente, `enviadas/total enviadas`, câmera com o nº de atividades sem print, "Análise na fila", "N na fila"), autor e tempo relativo em português ("hoje", "ontem", "há N dias"), e os botões excluir (neutro, vermelho só no hover/foco), copiar SHA e abrir detalhes (olho). O cabeçalho do repositório mostra "N sem print".
 8. Modal de confirmação de exclusão (`:~660`) e barra flutuante de ações em lote, visível com seleção (`:~690`).
 
 ## Ações do usuário
@@ -36,7 +36,7 @@ Lista dos commits importados, agrupada por repositório ou por data, com busca, 
 | ---- | -------------- | -------------- |
 | Abrir a tela | Carrega commits e jobs; inicia polling da fila (`:1140`) | `GET /commits`, `GET /commits/stats`, `GET /fila` |
 | Alternar aba Repositório/Data | Muda `visaoModo` e grava em `localStorage` (`nexus-commits-view-mode`) (`:965`) | local |
-| Buscar / clicar em chip / "Na Fila" | Filtra `commitsFiltrados` | local |
+| Buscar / clicar em chip / "Na Fila" / "Falta print" | Filtra `commitsFiltrados` (`apenasSemPrint` usa `atividades_sem_print > 0`) | local |
 | Clicar na tag de repositório (visão por data) | Alterna filtro do repositório | local |
 | Clicar no cabeçalho do card | Expande/recolhe o repositório | local |
 | Clicar na linha ou no checkbox | Seleciona/desmarca o commit (a linha inteira seleciona, não abre) | local |
@@ -84,7 +84,8 @@ Lista dos commits importados, agrupada por repositório ou por data, com busca, 
 
 - Código morto: o modal "Importar Commits do GitLab (Lote)" (`showImport`, `importar()` em `:1497`) nunca é aberto: `showImport` só é posto em `false`. O botão do cabeçalho navega para `/importar`.
 - A linha inteira seleciona, então clicar nela não abre o commit; só o ícone de olho abre.
-- Textos de tempo relativo estão em inglês ("authored 2 hours ago", "just now"), mesmo com a interface em português.
+- `atividades_sem_print` vem de `GET /commits`: atividades **não enviadas** cujo código exige print (`backend/evidencia_imagem.py`) e que ainda não têm imagem. O tempo relativo usa `data_autor` ou, sem ela, `data` (`dd/mm/aaaa`), com precisão de dia.
+- Sem violeta na paleta (regra de design adotada): repositórios usam sky, teal, emerald, amber, pink e orange; "0/N enviadas" é cinza.
 - Os chips e `repositoriosResumo` ignoram os filtros; os contadores dos chips são sempre totais.
 - Enfileirar no Munka depende de credenciais configuradas em Configurações; erro do backend aparece como toast da store da fila.
 - Marcadores do tutorial: elementos com `data-tour="..."` (alvos `target:` dos tutoriais `commits` em `src/config/tutorials.ts`). Não dependem de classes CSS: renomear ou reestilizar um elemento não quebra o tutorial, mas remover o `data-tour` sim.

@@ -21,7 +21,7 @@ Mostra o ciclo de um commit (importado, analisado por IA, faturado) e deixa o us
 3. Linha "storytelling" com 3 etapas: Importado, Análise AI, Faturamento (com contagens e horas) (`:16-52`).
 4. Barra de metadados (`.meta-bar`): SHA (12 caracteres), Data, Projeto, Autor e botão de editar; em edição, inputs de Data, Projeto, Autor, Mensagem com Salvar/Cancelar (`:55-92`).
 5. "Análise Gemini": botões "Analisar/Re-analisar com AI" (link para `/analisar?commit=<sha>`), "Salvar edições", "Enviar Selecionadas (N)", "Enviar Todas ao Portal" (`:95-113`).
-6. Complexidade Global (textarea) e um card por atividade (`:122-`): checkbox, etapa, código · HPA, título, selo (Enviada / Sem Data Fim / Pendente) e botão Enviar/Re-enviar. Abas "Formulário" (título, descrição, justificativa, categoria, código, HPA, complexidade, arquivos afetados com diff inline) e "Visualizar Evidência" (iframe com HTML, Copiar HTML, Atualizar).
+6. Complexidade Global (textarea) e um card por atividade (`:122-`): checkbox, etapa, código · HPA, título, selo (Enviada / Sem Data Fim / Pendente) e botão Enviar/Re-enviar. Abas "Formulário" (título, descrição, justificativa, categoria, código, HPA, complexidade, arquivos afetados com diff inline e bloco "Print da tela") e "Visualizar Evidência" (iframe com HTML, Copiar HTML, Atualizar).
 7. Sem análise: "Nenhuma análise disponível. Clique em 'Analisar com AI'." (`:283`).
 8. "Diff Completo do Commit", recolhido por padrão (`showCommitDiff`) (`:288-303`).
 
@@ -37,6 +37,8 @@ Mostra o ciclo de um commit (importado, analisado por IA, faturado) e deixa o us
 | "Enviar Selecionadas" | Salva, enfileira cada índice marcado e vai para `/fila` se algum teve sucesso (`:658`) | `PUT`, `POST /fila/envio` |
 | "Enviar Todas ao Portal" | Salva e enfileira as não enviadas; se todas enviadas, `confirm()` para reenviar tudo; vai para `/fila` (`:686`) | `PUT`, `POST /fila/envio` |
 | Aba "Visualizar Evidência" / Atualizar | Gera o HTML de evidência da atividade (`carregarPreview`, `:434`) | `POST /commits/{sha}/preview-evidencia` |
+| Anexar print (clicar, arrastar ou Ctrl+V no card) | Valida tipo (PNG/JPEG/WEBP) e tamanho (3 MB), envia em base64 e mostra a miniatura (`anexarImagem`) | `POST /commits/{sha}/atividades/{idx}/imagem` |
+| "Trocar" / "Remover" print | Substitui ou apaga o arquivo temporário e o campo `imagem_evidencia` (`removerImagem`) | `POST` / `DELETE .../imagem` |
 | "Copiar HTML" | Copia o HTML ao clipboard (`:419`) | clipboard |
 | "Visualizar Alterações" (por arquivo) | Extrai do `diff_raw` o trecho do arquivo e colore +/- (`:379-417`) | local |
 | "Analisar com AI" | Navega para `/analisar?commit=<sha>` | router |
@@ -50,7 +52,9 @@ Mostra o ciclo de um commit (importado, analisado por IA, faturado) e deixa o us
 
 ## Regras e filtros
 
-- Checkbox da atividade fica desabilitado se `atv.enviado`.
+- Checkbox da atividade fica desabilitado se `atv.enviado` ou se falta print.
+- **Print obrigatório** para os códigos de `codigos_com_imagem` (vem de `GET .../analise`; fonte: `CODIGOS_COM_IMAGEM` em `backend/evidencia_imagem.py`, hoje `16`, `21b`, `62a`, `62b`). Sem `imagem_evidencia.arquivo` nem `imagem_evidencia.enviada_em`: selo "Falta print" (só em atividade não enviada), "Enviar/Re-enviar" e checkbox desabilitados, e os envios em massa pulam a atividade com toast. O backend repete o bloqueio (400 em `/fila/envio` e `/commits/{sha}/enviar`, `pulados_sem_imagem` em `/fila/envio-lote`, falha sem retry no worker).
+- O print não fica no banco: o arquivo vive em `/data/evidencias_tmp` até o envio, vai embutido na evidência e em "Evidência Anexo" no Munka, e é apagado após o sucesso (fica `enviada_em`). `PUT .../atividades` ignora `imagem_evidencia` do payload e mantém o valor gravado.
 - Selo: Enviada (`enviado` e não `data_fim_missing`), Sem Data Fim (enviada, mas sem data fim) ou Pendente. Em ambos os casos "enviada" o botão vira "Re-enviar".
 - HPA é recalculado por tabela fixa no frontend (código x complexidade) em `obterHpaPorCodigoEComplexidade` (`:493`); códigos fora da tabela mantêm o HPA digitado.
 - Botões de ação ficam desabilitados durante análise ou envio; "Enviar Selecionadas" exige ao menos uma marcada.
@@ -67,7 +71,8 @@ Mostra o ciclo de um commit (importado, analisado por IA, faturado) e deixa o us
 | PUT | `/commits/{sha}/atividades` | Sobrescreve atividades e complexidade global (`backend/api.py:918`) |
 | GET | `/commits/{sha}/check-data-fim` | Status de envio/data fim por atividade (`backend/api.py:722`) |
 | POST | `/commits/{sha}/preview-evidencia` | HTML de evidência (`backend/api.py:951`) |
-| POST | `/fila/envio` | Enfileira envio de uma atividade (`backend/api.py:1945`) |
+| POST | `/fila/envio` | Enfileira envio de uma atividade; 400 se faltar print obrigatório (`backend/api.py:1945`) |
+| POST/DELETE/GET | `/commits/{sha}/atividades/{idx}/imagem` | Anexa (base64 em JSON), remove e serve o print da atividade |
 
 ## Notas
 

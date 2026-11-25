@@ -68,3 +68,25 @@ Apresente branch + agrupamento + mensagens prontas e **espere o "pode"**. Só de
 branch e commite. `push` e abertura de PR são pedidos separados: não vêm junto com "preparar
 commit".
 
+## Lançamento de tarefas no Munka — regras do validador
+
+Feedback do validador (nov/2026) sobre cards `21b` sem evidência. Vale para qualquer lançamento
+(manual ou pelo Nexus). Estas regras prevalecem sobre a classificação automática do commit.
+
+1. **Todo card `21b` precisa de print de tela.** Sem tela impactada, não se lança `21b`.
+2. **Nunca lançar só a mudança de CSS/HTML/importação de estilo.** `@import`/`<link>` de folha de
+   estilo, token visual ou ajuste de `.css` não é card próprio: é parte da tela que ele afeta.
+   O card precisa estar associado a uma tela, com o print dela.
+3. **Mesma tela, um card só.** Todas as edições feitas numa mesma tela (CSS, HTML, labels,
+   tooltips, badges, remoção de bloco) entram juntas no mesmo card, com um print que mostre o
+   resultado. Não abrir um `21b` por arquivo nem por commit.
+4. **Sem tela, junte.** Se a mudança não tem tela própria (importação de CSS, ajuste de tokens),
+   anexe ao card de outra tela alterada no mesmo sistema/sprint.
+5. **Documentação e config de agentes não é `21b`** (ex.: `.claude/`, guias de skill). Vai para
+   `7`/`docs` ou fica fora do lançamento — nunca como elemento estático de UI.
+6. **O Nexus aplica a regra 1 sozinho:** para `21b`, `62a`, `62b` e `16` o envio fica bloqueado
+   até anexar o print na tela do commit (clicar, arrastar ou Ctrl+V). O print vai embutido na
+   evidência e em "Evidência Anexo". A lista de códigos fica em `backend/evidencia_imagem.py`.
+7. **Antes de enviar**, confira card a card: tem print? está na tela certa? existe outro card da
+   mesma tela que deveria ser unificado?
+

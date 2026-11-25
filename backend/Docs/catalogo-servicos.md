@@ -244,6 +244,18 @@ Exceções (não perguntar): elementos estáticos de UI → sempre `21b`; bug is
 
 ---
 
+### 3.6. Agrupamento por Tela (obrigatório para `21b` e demais ajustes visuais)
+
+Regra do validador — não gerar atividades que serão devolvidas por falta de evidência:
+
+- Todo `21b` exige **print de tela**. Se o diff não altera nada visível numa tela, **não gerar `21b`**.
+- **Nunca** gerar atividade só para importação/`@import`/`<link>` de CSS, ajuste de `.css` ou tokens visuais. Esse trabalho pertence à **tela que ele altera**.
+- **Mesma tela = uma única atividade.** Todas as mudanças de CSS, HTML, labels, tooltips, badges ou remoção de blocos de uma mesma tela entram juntas num só item, nomeado pela tela, com 1 evento (não um por arquivo).
+- Se não houver tela identificável para a mudança, **agrupar com a atividade de outra tela alterada no mesmo commit** e citar os arquivos na justificativa.
+- Documentação/configuração de agentes (`.claude/`, skills, guias) **não é `21b`**.
+
+---
+
 ### 4. Cálculo do HPA
 O HPA de cada atividade individual deve ser estritamente o valor fixo (limite) definido na tabela do catálogo para o item correspondente, NÃO devendo ser multiplicado pela quantidade de alterações, arquivos modificados ou eventos dentro de uma mesma atividade (por exemplo, se o item for de 2h, a atividade deve ter exatamente 2h, e nunca ser multiplicada para 2 * 3 = 6h). O cálculo de multiplicação por quantidade não deve ser feito para itens fixos. Apenas itens com escopo "por hora" (como liderança ou reuniões) são estimados pelo tempo correspondente. Somar o total das atividades ao final.
 
