@@ -7,7 +7,7 @@
       </div>
       <BaseButton variant="primary" data-tour="commits-importar" @click="$router.push('/importar')">
         <i class="fa-solid fa-file-import" aria-hidden="true"></i>
-        <span>+ Importar Commit</span>
+        <span>Importar commits</span>
       </BaseButton>
     </PageHeader>
 
@@ -117,6 +117,20 @@
               <span :class="classeChipContagem(apenasNaFila)">{{ totalTarefasAtivasNaFila }}</span>
             </button>
 
+            <!-- Chip Especial: commits com atividade de tela aguardando print -->
+            <button
+              v-if="totalCommitsSemPrint > 0"
+              type="button"
+              :class="[cls.chip, apenasSemPrint ? cls.chipAtivoPrint : [cls.chipInativo, cls.chipCorPrint]]"
+              :aria-pressed="apenasSemPrint"
+              @click="apenasSemPrint = !apenasSemPrint"
+              :title="`Mostrar só os commits com atividade de tela aguardando o print (${totalCommitsSemPrint} commits)`"
+            >
+              <i class="fa-solid fa-camera text-xs" aria-hidden="true"></i>
+              <span>Falta print</span>
+              <span :class="classeChipContagem(apenasSemPrint)">{{ totalCommitsSemPrint }}</span>
+            </button>
+
             <!-- Chips de Repositórios -->
             <button
               v-for="repo in repositoriosResumo"
@@ -138,13 +152,20 @@
         </div>
 
         <!-- Barra de Status com Filtros Ativos -->
-        <div v-if="repositorioFiltro !== 'todos' || termoBusca || apenasNaFila" class="flex items-center justify-between gap-3 bg-sky-400/8 border border-sky-400/25 rounded-lg px-3.5 py-2 flex-wrap" role="status" aria-live="polite">
+        <div v-if="repositorioFiltro !== 'todos' || termoBusca || apenasNaFila || apenasSemPrint" class="flex items-center justify-between gap-3 bg-sky-400/8 border border-sky-400/25 rounded-lg px-3.5 py-2 flex-wrap" role="status" aria-live="polite">
           <div class="flex items-center gap-2.5 flex-wrap">
             <span class="text-[0.82rem] font-semibold text-muted-foreground">Filtros ativos:</span>
             <span v-if="apenasNaFila" :class="[cls.filtroTag, cls.filtroTagAmbar]">
               <span :class="cls.spinnerXs"></span>
               <span>Apenas na Fila ({{ totalTarefasAtivasNaFila }} tarefas)</span>
               <button type="button" :class="cls.tagRemover" @click="apenasNaFila = false" aria-label="Remover filtro de fila">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+              </button>
+            </span>
+            <span v-if="apenasSemPrint" :class="[cls.filtroTag, cls.filtroTagAmbar]">
+              <i class="fa-solid fa-camera" aria-hidden="true"></i>
+              <span>Falta print</span>
+              <button type="button" :class="cls.tagRemover" @click="apenasSemPrint = false" aria-label="Remover filtro de falta de print">
                 <i class="fa-solid fa-xmark" aria-hidden="true"></i>
               </button>
             </span>
@@ -303,6 +324,14 @@
                   <i class="fa-solid fa-circle-check mr-0.5" aria-hidden="true"></i>
                   {{ repo.analisados }} Analisado{{ repo.analisados !== 1 ? 's' : '' }}
                 </BaseBadge>
+                <BaseBadge
+                  v-if="repo.commits.some((c: CommitSummary) => c.atividades_sem_print)"
+                  variant="orange"
+                  title="Commits deste repositório com atividade de tela aguardando print"
+                >
+                  <i class="fa-solid fa-camera mr-0.5" aria-hidden="true"></i>
+                  {{ repo.commits.filter((c: CommitSummary) => c.atividades_sem_print).length }} sem print
+                </BaseBadge>
                 <BaseBadge v-if="repo.pendentes > 0" variant="gray" :title="`${repo.pendentes} commit(s) pendente(s)`">
                   <i class="fa-solid fa-clock mr-0.5" aria-hidden="true"></i>
                   {{ repo.pendentes }} Pendente{{ repo.pendentes !== 1 ? 's' : '' }}
@@ -368,7 +397,7 @@
               <div class="flex flex-col gap-1 flex-1 min-w-0">
                 <div class="flex items-center gap-2.5 flex-wrap">
                   <span :class="cls.commitTitulo" :title="commit.mensagem">
-                    {{ commit.mensagem || '(sem mensagem)' }}
+                    {{ tituloCommit(commit) }}
                   </span>
 
                   <!-- Badges de Status, Envio e FILA -->
@@ -379,7 +408,16 @@
 
                     <template v-if="commit.analisado">
                       <BaseBadge :variant="variantEnviadas(commit)">
-                        {{ commit.atividades_enviadas || 0 }}/{{ commit.atividades_total || 0 }} env.
+                        {{ commit.atividades_enviadas || 0 }}/{{ commit.atividades_total || 0 }} enviadas
+                      </BaseBadge>
+                      <BaseBadge
+                        v-if="commit.atividades_sem_print"
+                        variant="orange"
+                        :title="`${commit.atividades_sem_print} atividade(s) de tela precisam do print antes de ir ao Munka`"
+                        :aria-label="`${commit.atividades_sem_print} atividade(s) aguardando print da tela`"
+                      >
+                        <i class="fa-solid fa-camera" aria-hidden="true"></i>
+                        <span class="ml-1">{{ commit.atividades_sem_print }}</span>
                       </BaseBadge>
                     </template>
 
@@ -408,7 +446,7 @@
                 </div>
                 <span :class="cls.commitAutorTempo">
                   <span :class="cls.commitData">{{ formatarDataCurta(commit.data_autor || commit.data) }}</span>
-                  · {{ commit.autor }} authored {{ obterTempoRelativo(commit.data_autor) }}
+                  · {{ commit.autor }} · {{ obterTempoRelativo(commit.data_autor || commit.data) }}
                 </span>
               </div>
 
@@ -525,7 +563,7 @@
                   </button>
 
                   <span :class="cls.commitTitulo" :title="commit.mensagem">
-                    {{ commit.mensagem || '(sem mensagem)' }}
+                    {{ tituloCommit(commit) }}
                   </span>
 
                   <!-- Badges de Status, Envio e FILA -->
@@ -536,7 +574,16 @@
 
                     <template v-if="commit.analisado">
                       <BaseBadge :variant="variantEnviadas(commit)">
-                        {{ commit.atividades_enviadas || 0 }}/{{ commit.atividades_total || 0 }} env.
+                        {{ commit.atividades_enviadas || 0 }}/{{ commit.atividades_total || 0 }} enviadas
+                      </BaseBadge>
+                      <BaseBadge
+                        v-if="commit.atividades_sem_print"
+                        variant="orange"
+                        :title="`${commit.atividades_sem_print} atividade(s) de tela precisam do print antes de ir ao Munka`"
+                        :aria-label="`${commit.atividades_sem_print} atividade(s) aguardando print da tela`"
+                      >
+                        <i class="fa-solid fa-camera" aria-hidden="true"></i>
+                        <span class="ml-1">{{ commit.atividades_sem_print }}</span>
                       </BaseBadge>
                     </template>
 
@@ -564,7 +611,7 @@
                   </div>
                 </div>
                 <span :class="cls.commitAutorTempo">
-                  {{ commit.autor }} authored {{ obterTempoRelativo(commit.data_autor) }}
+                  {{ commit.autor }} · {{ obterTempoRelativo(commit.data_autor || commit.data) }}
                 </span>
               </div>
 
@@ -713,7 +760,7 @@
             <BaseButton
               v-if="totalCommitsPendentesSelecionados > 0"
               variant="plain"
-              class="text-sm px-4 py-2.5 bg-purple-500/20 text-purple-400 border border-purple-500/40 rounded-lg hover:bg-purple-500/30 hover:border-purple-400 focus-visible:outline-purple-400"
+              class="text-sm px-4 py-2.5 bg-sky-500/15 text-sky-400 border border-sky-500/40 rounded-lg hover:bg-sky-500/25 hover:border-sky-400 focus-visible:outline-sky-400"
               :disabled="enfileirandoAnalise"
               @click="executarEnfileirarAnaliseLote"
               :aria-label="`Enfileirar ${totalCommitsPendentesSelecionados} commits para análise de IA`"
@@ -786,6 +833,9 @@ const cls = {
     'text-white bg-primary border-primary shadow-[0_2px_8px] shadow-canvas-accent/30 light:bg-blue-600 light:border-blue-600 light:shadow-blue-600/25',
   chipAtivoFila:
     'text-white bg-warning border-amber-600 shadow-[0_2px_8px] shadow-canvas-accent/30 light:bg-blue-600 light:border-blue-600 light:shadow-blue-600/25',
+  chipCorPrint: 'bg-background text-orange-400 border-orange-500/40 hover:border-orange-500 light:text-orange-700',
+  chipAtivoPrint:
+    'text-white bg-orange-600 border-orange-600 shadow-[0_2px_8px] shadow-orange-600/30',
   chipCount: 'text-xs font-extrabold px-1.5 py-px rounded-full',
   chipCountInativo: 'bg-white/8 text-muted-foreground light:bg-slate-100 light:text-slate-600',
 
@@ -849,7 +899,7 @@ const cls = {
   btnOlho:
     'bg-card border-border-strong text-muted-foreground text-sm hover:text-white hover:bg-primary hover:border-primary hover:-translate-y-px hover:shadow-[0_2px_8px] hover:shadow-blue-500/35 light:bg-white light:border-slate-300 light:text-slate-600 light:hover:bg-blue-600 light:hover:border-blue-600 light:hover:text-white light:hover:shadow-blue-600/25',
   btnExcluir:
-    'bg-transparent border-transparent text-canvas-danger opacity-85 text-sm hover:opacity-100 hover:bg-red-500/15 hover:border-red-500/35 hover:text-red-500 hover:-translate-y-px focus-visible:outline-red-500 light:text-red-600 light:hover:bg-red-100 light:hover:border-red-300 light:hover:text-red-700',
+    'bg-transparent border-transparent text-muted-foreground text-sm hover:bg-red-500/15 hover:border-red-500/35 hover:text-red-500 hover:-translate-y-px focus-visible:outline-red-500 focus-visible:text-red-500 light:text-slate-500 light:hover:bg-red-100 light:hover:border-red-300 light:hover:text-red-700',
   btnSha:
     'inline-flex items-center justify-center font-mono text-xs font-bold border rounded-md px-2.5 py-1.25 tracking-[0.04em] cursor-pointer transition-all duration-150 min-w-20.5 h-7.5 hover:-translate-y-px',
   btnShaNormal:
@@ -878,8 +928,8 @@ const CORES_REPO: Record<string, { chip: string; tag: string }> = {
     tag: 'bg-sky-400/12 text-sky-400 border-sky-400/35 light:bg-sky-100 light:text-sky-700 light:border-sky-300',
   },
   'repo-color-1': {
-    chip: 'bg-purple-400/12 text-purple-400 border-purple-400/35 hover:border-primary hover:text-foreground',
-    tag: 'bg-purple-400/12 text-purple-400 border-purple-400/35 light:bg-purple-100 light:text-purple-700 light:border-purple-300',
+    chip: 'bg-teal-400/12 text-teal-400 border-teal-400/35 hover:border-primary hover:text-foreground',
+    tag: 'bg-teal-400/12 text-teal-400 border-teal-400/35 light:bg-teal-100 light:text-teal-700 light:border-teal-300',
   },
   'repo-color-2': {
     chip: 'bg-emerald-400/12 text-emerald-400 border-emerald-400/35 hover:border-primary hover:text-foreground',
@@ -894,19 +944,25 @@ const CORES_REPO: Record<string, { chip: string; tag: string }> = {
     tag: 'bg-pink-400/12 text-pink-400 border-pink-400/35 light:bg-pink-100 light:text-pink-700 light:border-pink-300',
   },
   'repo-color-5': {
-    chip: 'bg-indigo-400/12 text-indigo-400 border-indigo-400/35 hover:border-primary hover:text-foreground',
-    tag: 'bg-indigo-400/12 text-indigo-400 border-indigo-400/35 light:bg-indigo-100 light:text-indigo-700 light:border-indigo-300',
+    chip: 'bg-orange-400/12 text-orange-400 border-orange-400/35 hover:border-primary hover:text-foreground',
+    tag: 'bg-orange-400/12 text-orange-400 border-orange-400/35 light:bg-orange-100 light:text-orange-700 light:border-orange-300',
   },
 }
 
-function variantEnviadas(commit: CommitSummary): 'blue' | 'orange' | 'purple' {
+function variantEnviadas(commit: CommitSummary): 'blue' | 'orange' | 'gray' {
   const enviadas = commit.atividades_enviadas || 0
   const total = commit.atividades_total || 0
   if (enviadas === total && total > 0) return 'blue'
-  return enviadas > 0 ? 'orange' : 'purple'
+  return enviadas > 0 ? 'orange' : 'gray'
 }
 
-const chipTodosAtivo = computed(() => repositorioFiltro.value === 'todos' && !apenasNaFila.value)
+/** Só a primeira linha (assunto) do commit; o corpo fica no title. */
+function tituloCommit(commit: CommitSummary): string {
+  const assunto = (commit.mensagem || '').split(/\r?\n/)[0].trim()
+  return assunto || '(sem mensagem)'
+}
+
+const chipTodosAtivo = computed(() => repositorioFiltro.value === 'todos' && !apenasNaFila.value && !apenasSemPrint.value)
 
 // Cor do avatar vem dos dados (hash do autor): única parte dinâmica, aplicada via style.
 function atributosAvatar(nome: string) {
@@ -935,6 +991,8 @@ const visaoModo = ref<'repositorio' | 'data'>(
 const repositorioFiltro = ref<string>('todos')
 const termoBusca = ref<string>('')
 const apenasNaFila = ref<boolean>(false)
+const apenasSemPrint = ref<boolean>(false)
+const totalCommitsSemPrint = computed(() => store.commits.filter(c => (c.atividades_sem_print || 0) > 0).length)
 
 // Controle de colapso de cards de repositório
 const reposColapsados = ref<Record<string, boolean>>({})
@@ -964,12 +1022,14 @@ function toggleFiltroRepo(nome?: string) {
 function limparFiltroFila() {
   repositorioFiltro.value = 'todos'
   apenasNaFila.value = false
+  apenasSemPrint.value = false
 }
 
 function limparTodosFiltros() {
   repositorioFiltro.value = 'todos'
   termoBusca.value = ''
   apenasNaFila.value = false
+  apenasSemPrint.value = false
 }
 
 const commitParaDeletar = ref<any>(null)
@@ -1203,27 +1263,21 @@ function obterClasseCorRepo(nome?: string): string {
   return `repo-color-${idx}`
 }
 
-function obterTempoRelativo(isoStr?: string): string {
-  if (!isoStr) return 'some time ago'
-  try {
-    const d = new Date(isoStr)
-    const agora = new Date()
-    const diffMs = agora.getTime() - d.getTime()
-    const diffSec = Math.floor(diffMs / 1000)
-    const diffMin = Math.floor(diffSec / 60)
-    const diffHour = Math.floor(diffMin / 60)
-    const diffDay = Math.floor(diffHour / 24)
-
-    if (diffSec < 60) return 'just now'
-    if (diffMin === 1) return '1 minute ago'
-    if (diffMin < 60) return `${diffMin} minutes ago`
-    if (diffHour === 1) return '1 hour ago'
-    if (diffHour < 24) return `${diffHour} hours ago`
-    if (diffDay === 1) return 'yesterday'
-    return `${diffDay} days ago`
-  } catch {
-    return 'some time ago'
-  }
+function obterTempoRelativo(dataStr?: string): string {
+  if (!dataStr) return 'data desconhecida'
+  const br = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(dataStr)
+  const d = br ? new Date(Number(br[3]), Number(br[2]) - 1, Number(br[1])) : new Date(dataStr)
+  if (isNaN(d.getTime())) return 'data desconhecida'
+  const hoje = new Date()
+  const dias = Math.floor(
+    (new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).getTime()
+      - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86400000
+  )
+  if (dias <= 0) return 'hoje'
+  if (dias === 1) return 'ontem'
+  if (dias < 30) return `há ${dias} dias`
+  const meses = Math.floor(dias / 30)
+  return meses === 1 ? 'há 1 mês' : `há ${meses} meses`
 }
 
 const shaCopiadoId = ref<string | null>(null)
@@ -1377,6 +1431,11 @@ const commitsFiltrados = computed(() => {
       const info = filaPorCommit.value[c.id]
       return !!info && info.total > 0
     })
+  }
+
+  // Filtro "Falta print"
+  if (apenasSemPrint.value) {
+    list = list.filter(c => (c.atividades_sem_print || 0) > 0)
   }
 
   // Filtro textual

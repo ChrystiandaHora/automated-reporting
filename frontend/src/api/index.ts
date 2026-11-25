@@ -13,6 +13,7 @@ export interface CommitSummary {
   analisado: boolean
   atividades_total?: number
   atividades_enviadas?: number
+  atividades_sem_print?: number
   hpa_total?: number
   hpa_enviado?: number
   diff_preview?: string

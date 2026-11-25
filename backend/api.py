@@ -392,6 +392,7 @@ def listar_commits(db: Session = Depends(get_db)):
         analise = db.query(models.Analise).filter_by(commit_id=c.id).first()
         atividades_total = 0
         atividades_enviadas = 0
+        atividades_sem_print = 0
         hpa_total = 0.0
         hpa_enviado = 0.0
         if analise:
@@ -412,6 +413,8 @@ def listar_commits(db: Session = Depends(get_db)):
                         atividades_enviadas += 1
                         hpa_enviado += hpa
                         envios_por_titulo[titulo] -= 1
+                    elif evidencia_imagem.pendencia(a):
+                        atividades_sem_print += 1
             except Exception:
                 pass
 
@@ -439,6 +442,7 @@ def listar_commits(db: Session = Depends(get_db)):
                 "analisado": analise is not None,
                 "atividades_total": atividades_total,
                 "atividades_enviadas": atividades_enviadas,
+                "atividades_sem_print": atividades_sem_print,
                 "hpa_total": hpa_total,
                 "hpa_enviado": hpa_enviado,
                 "diff_preview": diff_preview,
