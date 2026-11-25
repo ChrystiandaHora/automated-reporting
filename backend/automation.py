@@ -1662,7 +1662,7 @@ class MunkaAutomation:
             }}
         }}"""
 
-        # Evidencia Anexo removido — image_path não é mais utilizado
+        # image_path (opcional): print da tela anexado em #evidencia_anexo na etapa de evidência
 
         self._log("Iniciando fluxo completo (Cadastro + Evidência + Homologação)...")
         with sync_playwright() as p:
@@ -2107,6 +2107,11 @@ class MunkaAutomation:
                     if (el) { el.value = html; }
                 }
             }""", evidence_text)
+
+            # Print da tela: além de embutido na evidência, vai como arquivo em "Evidência Anexo"
+            if image_path and os.path.isfile(image_path):
+                page.set_input_files("#evidencia_anexo", image_path)
+                self._log(f"📎 Print anexado em Evidência Anexo ({os.path.basename(image_path)})")
 
             # Evidência commit SHA (URL completa ou fallback para SHA)
             commit_val = commit_metadata.get("url") or commit_metadata.get("sha", "sem_sha")

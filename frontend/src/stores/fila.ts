@@ -142,6 +142,14 @@ export const useFilaStore = defineStore('fila', () => {
     try {
       const res = await api.fila.enfileirarEnvioLote({ commit_ids: commitIds, forcar_reenvio: forcarReenvio })
       toastStore.addToast(`${res.total_enfileirados} tarefa(s) de ${res.commits_processados} commit(s) adicionada(s) à fila!`, 'success')
+      const semPrint = res.pulados_sem_imagem ?? []
+      if (semPrint.length) {
+        const lista = semPrint.slice(0, 3).map(p => `${p.codigo} — ${p.titulo}`).join('; ')
+        toastStore.addToast(
+          `${semPrint.length} tarefa(s) de tela ficaram fora por falta de print: ${lista}${semPrint.length > 3 ? '…' : ''}. Anexe a imagem na tela do commit.`,
+          'error'
+        )
+      }
       await fetchJobs(true)
       startPolling()
       return res

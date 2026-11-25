@@ -32,6 +32,15 @@ export interface Atividade {
   complexidade?: string
   enviado?: boolean
   data_fim_missing?: boolean
+  imagem_evidencia?: ImagemEvidencia | null
+}
+
+export interface ImagemEvidencia {
+  arquivo: string | null
+  nome_original?: string
+  tamanho?: number
+  anexada_em?: string
+  enviada_em?: string
 }
 
 export interface Analise {
@@ -39,6 +48,7 @@ export interface Analise {
   complexidade_global: string
   atividades: Atividade[]
   analisado_em: string
+  codigos_com_imagem?: string[]
 }
 
 export interface HistoricoItem {
@@ -261,6 +271,12 @@ export const api = {
     previewEvidencia: (sha: string, atividade: Atividade, projeto?: string) =>
       http.post<{ html: string }>(`/commits/${sha}/preview-evidencia`, { atividade, projeto }).then(r => r.data),
   },
+  imagemAtividade: {
+    enviar: (sha: string, idx: number, data_base64: string, nome_original?: string) =>
+      http.post<{ ok: boolean; imagem_evidencia: ImagemEvidencia }>(`/commits/${sha}/atividades/${idx}/imagem`, { data_base64, nome_original }).then(r => r.data),
+    remover: (sha: string, idx: number) => http.delete(`/commits/${sha}/atividades/${idx}/imagem`).then(r => r.data),
+    url: (sha: string, idx: number, versao = '') => `/api/commits/${sha}/atividades/${idx}/imagem${versao ? `?v=${encodeURIComponent(versao)}` : ''}`,
+  },
   task: {
     status: (taskId: string) => http.get<TaskStatus>(`/task/${taskId}`).then(r => r.data),
   },
@@ -290,7 +306,7 @@ export const api = {
     enfileirarEnvio: (payload: { commit_id: string; atividade_idx: number }) =>
       http.post<{ ok: boolean; job_id: number }>('/fila/envio', payload).then(r => r.data),
     enfileirarEnvioLote: (payload: { commit_ids: string[]; forcar_reenvio?: boolean }) =>
-      http.post<{ ok: boolean; total_enfileirados: number; commits_processados: number; job_ids: number[] }>('/fila/envio-lote', payload).then(r => r.data),
+      http.post<{ ok: boolean; total_enfileirados: number; commits_processados: number; job_ids: number[]; pulados_sem_imagem?: { commit: string; codigo: string; titulo: string }[] }>('/fila/envio-lote', payload).then(r => r.data),
     remover: (id: number) => http.delete(`/fila/${id}`).then(r => r.data),
     limparMesesAnteriores: () =>
       http.post<{ ok: boolean; removidos: number; message: string }>('/fila/limpar-meses-anteriores').then(r => r.data),

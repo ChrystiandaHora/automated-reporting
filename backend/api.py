@@ -8,6 +8,8 @@ from typing import Optional, List
 
 from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+import evidencia_imagem
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from dotenv import load_dotenv
@@ -191,6 +193,11 @@ class EnviarRequest(BaseModel):
 class PreviewEvidenciaRequest(BaseModel):
     atividade: dict
     projeto: Optional[str] = None
+
+
+class ImagemAtividadeRequest(BaseModel):
+    data_base64: str
+    nome_original: Optional[str] = None
 
 
 class AtualizarCommitRequest(BaseModel):
@@ -862,7 +869,65 @@ def obter_analise(sha: str, db: Session = Depends(get_db)):
         "complexidade_global": analise.complexidade_global,
         "atividades": atividades,
         "analisado_em": analise.analisado_em,
+        "codigos_com_imagem": sorted(evidencia_imagem.CODIGOS_COM_IMAGEM),
     }
+
+
+def _carregar_atividade(sha: str, idx: int, db: Session):
+    commit = db.query(models.Commit).filter(models.Commit.id.like(f"{sha}%")).first()
+    if not commit:
+        raise HTTPException(status_code=404, detail="Commit não encontrado")
+    analise = db.query(models.Analise).filter_by(commit_id=commit.id).first()
+    if not analise:
+        raise HTTPException(status_code=404, detail="Análise não encontrada")
+    atividades = json.loads(analise.atividades_json)
+    if idx < 0 or idx >= len(atividades):
+        raise HTTPException(status_code=400, detail="Índice de atividade inválido")
+    return analise, atividades
+
+
+def _exigir_imagem(atividade: dict):
+    msg = evidencia_imagem.pendencia(atividade)
+    if msg:
+        raise HTTPException(status_code=400, detail=msg)
+
+
+@app.post("/commits/{sha}/atividades/{idx}/imagem")
+def anexar_imagem_atividade(sha: str, idx: int, req: ImagemAtividadeRequest, db: Session = Depends(get_db)):
+    """Guarda temporariamente o print da tela da atividade até o envio ao Munka."""
+    analise, atividades = _carregar_atividade(sha, idx, db)
+    try:
+        info = evidencia_imagem.salvar(req.data_base64)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    anterior = atividades[idx].get("imagem_evidencia") or {}
+    evidencia_imagem.apagar(anterior.get("arquivo"))
+    info["nome_original"] = (req.nome_original or "print")[:120]
+    info["anexada_em"] = datetime.now().isoformat()
+    atividades[idx]["imagem_evidencia"] = info
+    analise.atividades_json = json.dumps(atividades, ensure_ascii=False)
+    db.commit()
+    return {"ok": True, "imagem_evidencia": info}
+
+
+@app.delete("/commits/{sha}/atividades/{idx}/imagem")
+def remover_imagem_atividade(sha: str, idx: int, db: Session = Depends(get_db)):
+    analise, atividades = _carregar_atividade(sha, idx, db)
+    evidencia_imagem.apagar((atividades[idx].get("imagem_evidencia") or {}).get("arquivo"))
+    atividades[idx].pop("imagem_evidencia", None)
+    analise.atividades_json = json.dumps(atividades, ensure_ascii=False)
+    db.commit()
+    return {"ok": True}
+
+
+@app.get("/commits/{sha}/atividades/{idx}/imagem")
+def obter_imagem_atividade(sha: str, idx: int, db: Session = Depends(get_db)):
+    _, atividades = _carregar_atividade(sha, idx, db)
+    nome = (atividades[idx].get("imagem_evidencia") or {}).get("arquivo")
+    caminho = evidencia_imagem.caminho(nome)
+    if not caminho:
+        raise HTTPException(status_code=404, detail="Imagem não encontrada")
+    return FileResponse(caminho, media_type=evidencia_imagem.mime(nome))
 
 
 @app.post("/commits/{sha}/analisar")
@@ -941,6 +1006,21 @@ def atualizar_atividades(
             detail="Análise não encontrada. Execute /analisar primeiro.",
         )
 
+    # imagem_evidencia só muda pelos endpoints de imagem e pelo worker de envio:
+    # o valor gravado prevalece sobre o que vier da tela (que pode estar desatualizado).
+    try:
+        atuais = json.loads(analise.atividades_json or "[]")
+    except Exception:
+        atuais = []
+    for i, atv in enumerate(req.atividades):
+        if not isinstance(atv, dict):
+            continue
+        gravada = atuais[i].get("imagem_evidencia") if i < len(atuais) and isinstance(atuais[i], dict) else None
+        if gravada:
+            atv["imagem_evidencia"] = gravada
+        else:
+            atv.pop("imagem_evidencia", None)
+
     analise.atividades_json = json.dumps(req.atividades, ensure_ascii=False)
     if req.complexidade_global is not None:
         analise.complexidade_global = req.complexidade_global
@@ -985,7 +1065,11 @@ def preview_evidencia(sha: str, req: PreviewEvidenciaRequest, db: Session = Depe
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Erro ao gerar evidência: {str(e)}")
-        
+
+    caminho_print = evidencia_imagem.caminho_da_atividade(atividade)
+    if caminho_print:
+        evidencia_html += evidencia_imagem.secao_html(caminho_print)
+
     return {"html": evidencia_html}
 
 
@@ -1024,6 +1108,7 @@ def enviar_atividade(sha: str, req: EnviarRequest, db: Session = Depends(get_db)
         raise HTTPException(status_code=400, detail="Índice de atividade inválido")
 
     atividade = atividades[req.atividade_idx]
+    _exigir_imagem(atividade)
 
     cfg = obter_config_valores()
     user = cfg.get("MUNKA_USER")
@@ -1033,8 +1118,8 @@ def enviar_atividade(sha: str, req: EnviarRequest, db: Session = Depends(get_db)
             status_code=400, detail="Credenciais MUNKA_USER/MUNKA_PASS não configuradas"
         )
 
-    # Geração de imagem removida — evidencia via HTML
-    image_path = None
+    # Print da tela (quando anexado): vai embutido na evidência e no campo de anexo do Munka
+    image_path = evidencia_imagem.caminho_da_atividade(atividade)
 
     gitlab_base = req.gitlab_url or cfg.get("GITLAB_URL", "")
     if gitlab_base:
@@ -1088,6 +1173,9 @@ def enviar_atividade(sha: str, req: EnviarRequest, db: Session = Depends(get_db)
         except Exception:
             evidencia_html = ""
 
+    if image_path:
+        evidencia_html = (evidencia_html or "") + evidencia_imagem.secao_html(image_path)
+
     try:
         auto = MunkaAutomation(
             username=user,
@@ -1106,14 +1194,11 @@ def enviar_atividade(sha: str, req: EnviarRequest, db: Session = Depends(get_db)
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Erro no Playwright: {e}")
-    finally:
-        if os.path.exists(image_path):
-            try:
-                os.remove(image_path)
-            except Exception:
-                pass
 
     pulada = resultado == "PULADA_DUPLICADA"
+    if image_path and not pulada:
+        evidencia_imagem.marcar_enviada(atividade)
+        analise.atividades_json = json.dumps(atividades, ensure_ascii=False)
     status_map = STATUS_MAP
     if pulada:
         hist_status = "Concluído"
@@ -1959,6 +2044,7 @@ def enfileirar_envio(req: FilaEnvioRequest, db: Session = Depends(get_db)):
     atividades = json.loads(analise.atividades_json)
     if req.atividade_idx < 0 or req.atividade_idx >= len(atividades):
         raise HTTPException(status_code=400, detail="Índice de atividade inválido")
+    _exigir_imagem(atividades[req.atividade_idx])
 
     job = models.Fila(
         tipo="envio",
@@ -2000,6 +2086,7 @@ def enfileirar_envio_lote(req: FilaEnvioLoteRequest, db: Session = Depends(get_d
         raise HTTPException(status_code=400, detail="Nenhum commit informado")
 
     jobs_criados = []
+    pulados_sem_imagem = []
 
     for commit_id in req.commit_ids:
         c_clean = commit_id.strip()
@@ -2048,6 +2135,12 @@ def enfileirar_envio_lote(req: FilaEnvioLoteRequest, db: Session = Depends(get_d
             if ja_enviada and not req.forcar_reenvio:
                 continue
 
+            if evidencia_imagem.pendencia(atv):
+                pulados_sem_imagem.append(
+                    {"commit": commit.id[:8], "codigo": atv.get("codigo_id"), "titulo": atv.get("titulo")}
+                )
+                continue
+
             job = models.Fila(
                 tipo="envio",
                 commit_id=commit.id,
@@ -2068,6 +2161,7 @@ def enfileirar_envio_lote(req: FilaEnvioLoteRequest, db: Session = Depends(get_d
         "total_enfileirados": len(jobs_criados),
         "commits_processados": len(req.commit_ids),
         "job_ids": jobs_criados,
+        "pulados_sem_imagem": pulados_sem_imagem,
     }
 
 

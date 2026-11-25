@@ -126,6 +126,7 @@
             :key="idx" 
             data-tour="commit-detail-atividade"
             class="mb-5 overflow-hidden rounded-xl border border-border-strong bg-card p-6 text-foreground shadow-card transition-all duration-250 ease-in-out hover:-translate-y-px hover:border-primary hover:shadow-[0_8px_25px] hover:shadow-black/8"
+            @paste="colarImagem($event, idx)"
           >
             <div data-tour="commit-detail-atividade-cabecalho" class="flex items-center gap-4 border-b border-border-strong bg-transparent px-6 pt-4 pb-3">
               <input 
@@ -134,11 +135,15 @@
                 v-model="selecionadas" 
                 :id="'atv-check-' + idx"
                 class="size-4.5 cursor-pointer accent-primary-light disabled:cursor-not-allowed"
-                :disabled="atv.enviado"
+                :disabled="atv.enviado || faltaPrint(atv)"
+                :title="faltaPrint(atv) ? MSG_FALTA_PRINT : undefined"
                 :aria-label="'Selecionar atividade: ' + (atv.titulo || 'Atividade sem Título')"
               />
               <BaseBadge variant="blue">{{ atv.etapa }}</BaseBadge>
               <span class="whitespace-nowrap font-courier text-[0.85rem] font-semibold text-muted-foreground">{{ atv.codigo_id }} · {{ atv.hpa }}h</span>
+              <BaseBadge v-if="faltaPrint(atv) && !atv.enviado" variant="orange" :title="MSG_FALTA_PRINT">
+                <i class="fa-solid fa-camera mr-1" aria-hidden="true"></i>Falta print
+              </BaseBadge>
               <span class="ml-3 max-w-100 flex-1 truncate text-sm font-semibold text-foreground" :title="atv.titulo || 'Atividade sem Título'">{{ atv.titulo || 'Atividade sem Título' }}</span>
               <BaseBadge v-if="atv.enviado && !atv.data_fim_missing" variant="green" class="ml-auto mr-5">
                 <i class="fa-solid fa-check mr-1" aria-hidden="true"></i>Enviada
@@ -149,7 +154,8 @@
               <BaseBadge v-else variant="orange" class="ml-auto mr-5">Pendente</BaseBadge>
               <BaseButton
                 :variant="(atv.enviado || atv.data_fim_missing) ? 'ghost' : 'primary'"
-                :disabled="!!enviandoIndividual[idx]"
+                :disabled="!!enviandoIndividual[idx] || faltaPrint(atv)"
+                :title="faltaPrint(atv) ? MSG_FALTA_PRINT : undefined"
                 @click="enviarUma(idx)"
               >
                 {{ enviandoIndividual[idx] ? 'Enfileirando...' : ((atv.enviado || atv.data_fim_missing) ? 'Re-enviar' : 'Enviar ao Portal') }}
@@ -233,6 +239,61 @@
                   </div>
                 </div>
               </div>
+
+              <BaseLabel :for="'atv-print-' + idx" class="mt-2">
+                Print da tela
+                <span v-if="exigeImagem(atv)" class="font-semibold text-badge-orange-foreground">(obrigatório para {{ atv.codigo_id }})</span>
+                <span v-else class="font-normal text-muted-foreground">(opcional)</span>
+              </BaseLabel>
+              <div
+                :id="'atv-print-' + idx"
+                tabindex="0"
+                role="button"
+                :aria-label="'Anexar print da tela da atividade: ' + (atv.titulo || idx)"
+                :class="[
+                  'flex items-center gap-4 rounded-lg border border-dashed px-4 py-3 text-sm transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-primary',
+                  arrastandoSobre[idx] ? 'border-primary bg-primary/8' : faltaPrint(atv) ? 'border-badge-orange-border bg-badge-orange/30' : 'border-white/12 bg-white/2',
+                ]"
+                @click="!temArquivo(atv) && abrirSeletor(idx)"
+                @keydown.enter.prevent="abrirSeletor(idx)"
+                @dragover.prevent="arrastandoSobre[idx] = true"
+                @dragleave="arrastandoSobre[idx] = false"
+                @drop.prevent="soltarImagem($event, idx)"
+              >
+                <input
+                  :ref="el => { if (el) seletores[idx] = el as HTMLInputElement }"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  class="hidden"
+                  @change="selecionarImagem($event, idx)"
+                />
+                <template v-if="temArquivo(atv)">
+                  <a :href="urlImagem(idx, atv)" target="_blank" rel="noopener" @click.stop>
+                    <img :src="urlImagem(idx, atv)" alt="Miniatura do print anexado" class="h-20 max-w-40 rounded border border-white/10 object-cover" />
+                  </a>
+                  <div class="flex min-w-0 flex-1 flex-col gap-1">
+                    <span class="truncate font-semibold text-foreground">{{ atv.imagem_evidencia?.nome_original || 'print' }}</span>
+                    <span class="text-xs text-muted-foreground">Vai embutido na evidência e em "Evidência Anexo" no Munka. Apagado daqui após o envio.</span>
+                  </div>
+                  <BaseButton :disabled="!!enviandoImagem[idx]" @click.stop="abrirSeletor(idx)">
+                    <i class="fa-solid fa-arrows-rotate mr-1" aria-hidden="true"></i>Trocar
+                  </BaseButton>
+                  <BaseButton variant="danger" :disabled="!!enviandoImagem[idx]" @click.stop="removerImagem(idx)">
+                    <i class="fa-solid fa-trash mr-1" aria-hidden="true"></i>Remover
+                  </BaseButton>
+                </template>
+                <template v-else-if="atv.imagem_evidencia?.enviada_em">
+                  <i class="fa-solid fa-circle-check text-success" aria-hidden="true"></i>
+                  <span class="flex-1 text-muted-foreground">Print já enviado ao Munka em {{ new Date(atv.imagem_evidencia.enviada_em).toLocaleString('pt-BR') }}.</span>
+                  <BaseButton @click.stop="abrirSeletor(idx)">Anexar outro</BaseButton>
+                </template>
+                <template v-else>
+                  <i :class="enviandoImagem[idx] ? 'fa-solid fa-spinner animate-spin' : 'fa-solid fa-camera'" class="text-lg text-muted-foreground" aria-hidden="true"></i>
+                  <span class="text-muted-foreground">
+                    {{ enviandoImagem[idx] ? 'Enviando imagem...' : 'Clique, arraste ou cole (Ctrl+V) o print da tela impactada. PNG, JPEG ou WEBP até 3 MB.' }}
+                  </span>
+                </template>
+              </div>
             </div>
 
             <div v-if="activeTabs[idx] === 'preview'" :id="'tab-preview-' + idx" role="tabpanel" class="border-t border-border bg-transparent p-5">
@@ -314,7 +375,8 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAnaliseStore } from '../stores/commits'
 import { useFilaStore } from '../stores/fila'
-import { api } from '../api'
+import { api, type Atividade } from '../api'
+import { useToastStore } from '../stores/toast'
 import TutorialModal from '../components/TutorialModal.vue'
 import BaseBadge from '../components/ui/BaseBadge.vue'
 import BaseButton from '../components/ui/BaseButton.vue'
@@ -343,6 +405,121 @@ const activeTabs = ref<Record<number, string>>({})
 const previews = ref<Record<number, string>>({})
 const loadingPreviews = ref<Record<number, boolean>>({})
 const statusCopia = ref<Record<number, boolean>>({})
+
+const toastStore = useToastStore()
+
+// ─── Print da tela (comprovação exigida pelo validador para serviços de tela) ───
+const MSG_FALTA_PRINT = 'Serviço de tela: anexe o print da tela impactada antes de enviar ao Munka.'
+const TAMANHO_MAX_PRINT = 3 * 1024 * 1024
+const TIPOS_PRINT = ['image/png', 'image/jpeg', 'image/webp']
+const enviandoImagem = ref<Record<number, boolean>>({})
+const arrastandoSobre = ref<Record<number, boolean>>({})
+const seletores: Record<number, HTMLInputElement> = {}
+
+const codigosComImagem = computed(() =>
+  (analiseStore.analise?.codigos_com_imagem ?? ['16', '21b', '62a', '62b']).map(c => c.toLowerCase())
+)
+
+function exigeImagem(atv: Atividade) {
+  return codigosComImagem.value.includes(String(atv.codigo_id || '').trim().toLowerCase())
+}
+
+function temArquivo(atv: Atividade) {
+  return !!atv.imagem_evidencia?.arquivo
+}
+
+function faltaPrint(atv: Atividade) {
+  return exigeImagem(atv) && !temArquivo(atv) && !atv.imagem_evidencia?.enviada_em
+}
+
+function urlImagem(idx: number, atv: Atividade) {
+  return api.imagemAtividade.url(sha, idx, atv.imagem_evidencia?.arquivo || '')
+}
+
+function abrirSeletor(idx: number) {
+  seletores[idx]?.click()
+}
+
+function lerComoDataUrl(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const leitor = new FileReader()
+    leitor.onload = () => resolve(String(leitor.result))
+    leitor.onerror = () => reject(leitor.error)
+    leitor.readAsDataURL(file)
+  })
+}
+
+async function anexarImagem(idx: number, file: File) {
+  const atv = analiseStore.analise?.atividades[idx]
+  if (!atv) return
+  if (!TIPOS_PRINT.includes(file.type)) {
+    toastStore.addToast('Formato não suportado. Use PNG, JPEG ou WEBP.', 'error')
+    return
+  }
+  if (file.size > TAMANHO_MAX_PRINT) {
+    toastStore.addToast('Imagem maior que 3 MB. Recorte ou salve em JPEG.', 'error')
+    return
+  }
+  enviandoImagem.value[idx] = true
+  try {
+    const dataUrl = await lerComoDataUrl(file)
+    const res = await api.imagemAtividade.enviar(sha, idx, dataUrl, file.name || 'print-colado.png')
+    atv.imagem_evidencia = res.imagem_evidencia
+    delete previews.value[idx]
+    toastStore.addToast('Print anexado à atividade.', 'success')
+  } catch (e: any) {
+    toastStore.addToast(`Erro ao anexar print: ${e.response?.data?.detail ?? e}`, 'error')
+  } finally {
+    enviandoImagem.value[idx] = false
+  }
+}
+
+function selecionarImagem(event: Event, idx: number) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) anexarImagem(idx, file)
+}
+
+function soltarImagem(event: DragEvent, idx: number) {
+  arrastandoSobre.value[idx] = false
+  const file = event.dataTransfer?.files?.[0]
+  if (file) anexarImagem(idx, file)
+}
+
+function colarImagem(event: ClipboardEvent, idx: number) {
+  const item = Array.from(event.clipboardData?.items ?? []).find(i => i.kind === 'file' && i.type.startsWith('image/'))
+  const file = item?.getAsFile()
+  if (!file) return // colagem de texto segue normal nos campos
+  event.preventDefault()
+  anexarImagem(idx, file)
+}
+
+async function removerImagem(idx: number) {
+  const atv = analiseStore.analise?.atividades[idx]
+  if (!atv) return
+  enviandoImagem.value[idx] = true
+  try {
+    await api.imagemAtividade.remover(sha, idx)
+    atv.imagem_evidencia = null
+    delete previews.value[idx]
+  } catch (e: any) {
+    toastStore.addToast(`Erro ao remover print: ${e.response?.data?.detail ?? e}`, 'error')
+  } finally {
+    enviandoImagem.value[idx] = false
+  }
+}
+
+/** Separa os índices que podem ir para a fila dos que estão bloqueados por falta de print. */
+function filtrarSemPrint(indices: number[]) {
+  const atividades = analiseStore.analise?.atividades ?? []
+  const bloqueadas = indices.filter(i => atividades[i] && faltaPrint(atividades[i]))
+  if (bloqueadas.length) {
+    const nomes = bloqueadas.map(i => `${atividades[i].codigo_id} — ${atividades[i].titulo}`).join('; ')
+    toastStore.addToast(`${bloqueadas.length} atividade(s) ficaram fora por falta de print: ${nomes}`, 'error')
+  }
+  return indices.filter(i => !bloqueadas.includes(i))
+}
 
 const showCommitDiff = ref(false)
 const etapaAnaliseAtiva = computed(() => !!commit.value?.analisado)
@@ -693,7 +870,7 @@ async function enviarSelecionadas() {
     await analiseStore.salvarAtividades(sha)
     
     let sucessos = 0
-    for (const idx of selecionadas.value) {
+    for (const idx of filtrarSemPrint(selecionadas.value)) {
       try {
         await filaStore.enfileirarEnvio(sha, idx)
         sucessos++
@@ -736,7 +913,7 @@ async function enviarTodasFila() {
     }
 
     let sucessos = 0
-    for (const idx of targets) {
+    for (const idx of filtrarSemPrint(targets)) {
       try {
         await filaStore.enfileirarEnvio(sha, idx)
         sucessos++

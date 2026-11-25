@@ -238,6 +238,10 @@ def analisar_commit_task(
         raise e
 
 
+class ImagemObrigatoriaAusente(Exception):
+    """Serviço de tela sem print anexado: o envio não deve ser retentado."""
+
+
 @celery_app.task(bind=True, name="tasks.enviar_atividade")
 def enviar_atividade_task(
     self, commit_id: str, atividade_idx: int, cfg: dict, fila_id: int = None
@@ -246,6 +250,7 @@ def enviar_atividade_task(
     import models
     from evidence_generator import gerar_html_evidencia
     from automation import MunkaAutomation
+    import evidencia_imagem
 
     logs = []
 
@@ -288,6 +293,13 @@ def enviar_atividade_task(
 
         atividades = json.loads(atividades_json)
         atividade = dict(atividades[atividade_idx])
+
+        # Serviços de tela não sobem sem print (feedback do validador): falha sem retentativa
+        pendencia_print = evidencia_imagem.pendencia(atividade)
+        if pendencia_print:
+            log(f"⛔ {pendencia_print}")
+            raise ImagemObrigatoriaAusente(pendencia_print)
+        image_path = evidencia_imagem.caminho_da_atividade(atividade)
 
         gitlab_base = cfg.get("GITLAB_URL", "")
         if gitlab_base:
@@ -340,6 +352,10 @@ def enviar_atividade_task(
             except Exception:
                 evidencia_html = ""
 
+        if image_path:
+            evidencia_html = (evidencia_html or "") + evidencia_imagem.secao_html(image_path)
+            log("🖼️ Print da tela incluído na evidência e no anexo.")
+
         from backup import verificar_ping_munka, gerar_backup_json_e_sql, verificar_e_executar_auto_backup_20min
 
         munka_url_config = cfg.get("MUNKA_URL", "")
@@ -385,7 +401,7 @@ def enviar_atividade_task(
         log(f"Executando fluxo completo (Cadastro + Evidência) - Tentativa {attempt_curr}/10...")
         resultado, task_id = auto.cadastrar_e_homologar_completo(
             task_data=atividade,
-            image_path=None,
+            image_path=image_path,
             product_name=cfg.get("MUNKA_PRODUTO", ""),
             project_name=cfg.get("MUNKA_PROJETO", ""),
             dev_profile=dev_profile,
@@ -451,6 +467,8 @@ def enviar_atividade_task(
                     for a in atvs:
                         if a.get("titulo") == atividade.get("titulo"):
                             a["enviado"] = True
+                            if image_path and not pulada:
+                                evidencia_imagem.marcar_enviada(a)
                     analise.atividades_json = json.dumps(atvs, ensure_ascii=False)
                 except Exception:
                     pass
@@ -493,7 +511,7 @@ def enviar_atividade_task(
         retry_num = self.request.retries
         max_retries = 2
         delays = [10, 20, 30]
-        if retry_num < max_retries:
+        if retry_num < max_retries and not isinstance(e, ImagemObrigatoriaAusente):
             next_attempt = retry_num + 2
             countdown = delays[retry_num] if retry_num < len(delays) else 180
             log(f"⚠️ Falha na tentativa {retry_num + 1}/{max_retries + 1}: {str(e)}")
