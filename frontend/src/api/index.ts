@@ -309,6 +309,8 @@ export const api = {
     enfileirarEnvioLote: (payload: { commit_ids: string[]; forcar_reenvio?: boolean }) =>
       http.post<{ ok: boolean; total_enfileirados: number; commits_processados: number; job_ids: number[]; pulados_sem_imagem?: { commit: string; codigo: string; titulo: string }[] }>('/fila/envio-lote', payload).then(r => r.data),
     remover: (id: number) => http.delete(`/fila/${id}`).then(r => r.data),
+    marcarNotificacoesLidas: (job_ids: number[]) =>
+      http.post<{ ok: boolean; marcadas: number }>('/fila/notificacoes/lidas', { job_ids }).then(r => r.data),
     limparMesesAnteriores: () =>
       http.post<{ ok: boolean; removidos: number; message: string }>('/fila/limpar-meses-anteriores').then(r => r.data),
     cancelar: (id: number) => http.post<{ ok: boolean; message: string }>(`/fila/${id}/cancel`).then(r => r.data),

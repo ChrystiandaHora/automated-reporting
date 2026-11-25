@@ -61,6 +61,8 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useFilaStore } from '../stores/fila'
+import { useToastStore } from '../stores/toast'
+import { api } from '../api'
 import BaseModal from './ui/BaseModal.vue'
 import BaseBadge from './ui/BaseBadge.vue'
 
@@ -70,7 +72,9 @@ interface Notificacao { id: number; quando: string; mudancas: Mudanca[] }
 const JANELA_MS = 24 * 60 * 60 * 1000
 
 const filaStore = useFilaStore()
-// Só em memória: ao recarregar a página, os avisos recentes voltam a aparecer.
+const toastStore = useToastStore()
+// A leitura fica gravada no job (`resultado.notificacao_lida_em`), então vale após recarregar
+// e em qualquer navegador. Este Set só esconde na hora, até o próximo polling trazer a marca.
 const dispensadas = ref<Set<number>>(new Set())
 const aberto = ref(false)
 const selecionada = ref<Notificacao | null>(null)
@@ -81,6 +85,7 @@ const notificacoes = computed<Notificacao[]>(() => {
   const lista: Notificacao[] = []
   for (const j of filaStore.jobs) {
     if (j.tipo !== 'verificacao' || j.status !== 'done' || dispensadas.value.has(j.id)) continue
+    if (j.resultado?.notificacao_lida_em) continue
     const quando = j.concluido_em || j.criado_em
     if (new Date(quando).getTime() < limite) continue
     const mudancas = j.resultado?.mudancas
@@ -97,11 +102,21 @@ function formatarHora(iso: string) {
 
 function abrir() { aberto.value = true; selecionada.value = null }
 function fechar() { aberto.value = false; selecionada.value = null }
-function limparTodas() {
+async function limparTodas() {
+  const ids = notificacoes.value.map(n => n.id)
   const novo = new Set(dispensadas.value)
-  notificacoes.value.forEach(n => novo.add(n.id))
+  ids.forEach(id => novo.add(id))
   dispensadas.value = novo
   selecionada.value = null
+  if (!ids.length) return
+  try {
+    await api.fila.marcarNotificacoesLidas(ids)
+  } catch (e: any) {
+    toastStore.addToast(
+      `Não foi possível gravar a leitura das notificações: ${e.response?.data?.detail ?? e}. Elas podem voltar ao recarregar.`,
+      'error'
+    )
+  }
 }
 
 function onKeydown(e: KeyboardEvent) {

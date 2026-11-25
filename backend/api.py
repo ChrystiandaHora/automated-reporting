@@ -229,6 +229,10 @@ class FilaAnaliseRequest(BaseModel):
     modelo: str = "Gemini 3.8 Flash"
 
 
+class NotificacoesLidasRequest(BaseModel):
+    job_ids: list[int]
+
+
 class FilaEnvioRequest(BaseModel):
     commit_id: str
     atividade_idx: int
@@ -2409,6 +2413,33 @@ def corrigir_lancamento_tarefa(job_id: int, db: Session = Depends(get_db)):
     db.commit()
 
     return {"ok": True, "job_id": job_correcao.id, "message": "Correção automática enfileirada com sucesso!"}
+
+
+@app.post("/fila/notificacoes/lidas")
+def marcar_notificacoes_lidas(req: NotificacoesLidasRequest, db: Session = Depends(get_db)):
+    """Marca como lidas as notificações de 'tarefas movidas' (jobs de verificação).
+
+    A marca fica no próprio ``Fila.resultado`` (``notificacao_lida_em``), então sobrevive a
+    recarregar a página e vale em qualquer navegador.
+    """
+    if not req.job_ids:
+        return {"ok": True, "marcadas": 0}
+    agora = datetime.now().isoformat()
+    marcadas = 0
+    jobs = db.query(models.Fila).filter(models.Fila.id.in_(req.job_ids), models.Fila.tipo == "verificacao").all()
+    for j in jobs:
+        try:
+            dados = json.loads(j.resultado) if j.resultado else {}
+        except Exception:
+            dados = {}
+        if not isinstance(dados, dict):
+            dados = {}
+        if not dados.get("notificacao_lida_em"):
+            dados["notificacao_lida_em"] = agora
+            j.resultado = json.dumps(dados, ensure_ascii=False)
+            marcadas += 1
+    db.commit()
+    return {"ok": True, "marcadas": marcadas}
 
 
 @app.get("/fila")
