@@ -52,6 +52,26 @@ docker-compose up --build
 | **Celery Flower** | `http://localhost:3090` | Dashboard de monitoramento de workers Celery e tarefas |
 | **Redis** | `localhost:3080` | Broker de mensagens e backend do Rate Limiter |
 
+## Atualização pelo próprio sistema
+
+O botão **Novidades** (ao lado do sino) lista os commits `feat` e `fix` da `origin/main`. Quando há commit novo,
+um aviso no canto inferior direito oferece **Atualizar agora** ou **Mais tarde**.
+
+Quem executa git e docker é um serviço de usuário do systemd (somente Linux). Instale uma vez em cada máquina:
+
+```bash
+./atualizador/instalar.sh            # detecta Docker ou desenvolvimento
+./atualizador/instalar.sh --desinstalar
+journalctl --user -u nexus-atualizador.service -f
+```
+
+Opções: `--modo docker|dev`, `--contexto <contexto do Docker>` e `--python <Python do backend>`.
+
+- A atualização só acontece com a instalação na `main`, sem alterações não commitadas nem commits locais.
+- No modo Docker ela reconstrói e sobe os containers; se falhar, o código volta ao commit anterior.
+- No modo desenvolvimento ela atualiza o código e as dependências alteradas; rode o uvicorn com `--reload`.
+- Tarefas em execução na fila impedem o início da atualização.
+
 ## Variáveis de Ambiente (`.env`)
 
 ```env
@@ -115,10 +135,11 @@ automated-reporting/
 │   │   │   ├── ModelosView.vue     # Monitoramento do Rate Limit de IA
 │   │   │   ├── HistoryView.vue     # Tabela de atividades homologadas
 │   │   │   └── ConfigView.vue      # Gestão de credenciais e .env
-│   │   └── App.vue           # Layout com navegação e badge de atualizações git
+│   │   └── App.vue           # Layout com navegação, notificações e novidades
 │   ├── nginx.conf            # Reverse proxy de produção para o frontend
 │   └── Dockerfile            # Container Nginx com multi-stage build
 │
+├── atualizador/              # Serviço da máquina que aplica atualizações da origin/main
 ├── docker-compose.yml        # Orquestração (Frontend, Backend, Workers Celery, Redis, Flower)
 ├── .env.example              # Modelo de variáveis de ambiente
 └── start.sh                  # Script de inicialização para desenvolvimento local

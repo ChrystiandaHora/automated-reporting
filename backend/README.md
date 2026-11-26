@@ -42,7 +42,8 @@ backend/
 | `GET` | `/task/{task_id}` | Consulta status e metadados de uma tarefa Celery em execução |
 | `GET` | `/historico` | Lista atividades enviadas e homologadas no Munka |
 | `DELETE` | `/historico/{item_id}` | Remove uma atividade do histórico |
-| `GET` | `/projeto/atualizacao` | Verifica se o repositório possui commits pendentes via Git |
+| `GET` | `/projeto/atualizacao` | Commits pendentes, novidades e estado do serviço de atualização |
+| `POST` | `/projeto/atualizacao` | Pede ao serviço da máquina que atualize a instalação |
 | `GET` | `/config` | Retorna configurações do sistema (senhas mascaradas) |
 | `POST` | `/config` | Salva e atualiza variáveis de ambiente no arquivo `.env` |
 | `POST` | `/fila/analise` | Enfileira análise de commit na fila assíncrona do Celery |

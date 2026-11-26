@@ -19,7 +19,7 @@ Frontend Vue 3 + Vue Router + Pinia (`frontend/src`). Navegação: barra superio
 | `/tarefas-mes/kanban` | `views/TarefasKanbanView.vue` ([doc](telas/tarefas-mes.md)) | Kanban somente leitura, uma coluna por status | `tarefasMes.listar` |
 | `/config` | `views/ConfigView.vue` ([doc](telas/configuracao.md)) | Configurações (Git, Munka, backup) | `config.*`, `gitAccounts.*`, `backup.*` |
 
-Componentes compartilhados: `TutorialModal`, `HelpModal`, `NotificacoesSino`, `ToastManager`.
+Componentes compartilhados: `TutorialModal`, `HelpModal`, `NotificacoesSino`, `NovidadesBotao`, `AtualizacaoPopup`, `ToastManager`.
 
 ## Status do Munka
 
