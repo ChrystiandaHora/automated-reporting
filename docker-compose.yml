@@ -18,8 +18,10 @@ services:
       DATABASE_URL: sqlite:////data/nexus.db
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0
+      NEXUS_UPDATE_DIR: /atualizacao
     volumes:
       - munka_data:/data
+      - ./.nexus-update:/atualizacao
       - /etc/localtime:/etc/localtime:ro
     ports:
       - "3000:8000"

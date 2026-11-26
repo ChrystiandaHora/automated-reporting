@@ -1,7 +1,6 @@
 import os
 import json
 import re
-import subprocess
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List
@@ -10,6 +9,7 @@ from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 import evidencia_imagem
+import atualizacao
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from dotenv import load_dotenv
@@ -1679,79 +1679,21 @@ def ajustar_tarefas_munka(req: AjusteTarefasRequest, db: Session = Depends(get_d
 
 # ─── Endpoints: Projeto / Atualização do Git ────────────────────────────────
 
-_git_cache = {"last_check": 0.0, "behind_count": 0, "has_update": False, "error": None}
-GIT_CACHE_DURATION = 600  # 10 minutos
-
-
-def obter_status_atualizacao_git() -> dict:
-    now = time.time()
-    if now - _git_cache["last_check"] < GIT_CACHE_DURATION:
-        return {
-            "has_update": _git_cache["has_update"],
-            "behind_count": _git_cache["behind_count"],
-            "cached": True,
-            "error": _git_cache["error"],
-        }
-
-    backend_dir = os.path.dirname(os.path.abspath(__file__))
-    repo_root = os.path.dirname(backend_dir)
-
-    try:
-        # Executa git fetch para atualizar as informações remotas (timeout de 8s)
-        subprocess.run(
-            ["git", "fetch"], cwd=repo_root, capture_output=True, check=True, timeout=8
-        )
-
-        # Tenta contar a diferença de commits em relação ao upstream
-        try:
-            res = subprocess.run(
-                ["git", "rev-list", "--count", "HEAD..@{u}"],
-                cwd=repo_root,
-                capture_output=True,
-                text=True,
-                check=True,
-                timeout=4,
-            )
-            count = int(res.stdout.strip())
-            _git_cache["behind_count"] = count
-            _git_cache["has_update"] = count > 0
-            _git_cache["error"] = None
-        except subprocess.CalledProcessError:
-            # Fallback se não houver upstream configurado: tenta origin/main
-            try:
-                res_main = subprocess.run(
-                    ["git", "rev-list", "--count", "HEAD..origin/main"],
-                    cwd=repo_root,
-                    capture_output=True,
-                    text=True,
-                    check=True,
-                    timeout=4,
-                )
-                count = int(res_main.stdout.strip())
-                _git_cache["behind_count"] = count
-                _git_cache["has_update"] = count > 0
-                _git_cache["error"] = None
-            except Exception as e_inner:
-                _git_cache["error"] = str(e_inner)
-                _git_cache["behind_count"] = 0
-                _git_cache["has_update"] = False
-    except Exception as e:
-        _git_cache["error"] = str(e)
-        # Não altera os valores de has_update e behind_count anteriores para evitar oscilações abruptas se a rede falhar
-
-    _git_cache["last_check"] = now
-    return {
-        "has_update": _git_cache["has_update"],
-        "behind_count": _git_cache["behind_count"],
-        "cached": False,
-        "error": _git_cache["error"],
-    }
-
-
 @app.get("/projeto/atualizacao")
 def verificar_atualizacao_projeto():
-    """Verifica se há atualizações pendentes no repositório remoto Git do projeto."""
-    return obter_status_atualizacao_git()
+    """Situação da instalação frente à origin/main e as novidades, vindas do serviço da máquina."""
+    return atualizacao.ler_status()
+
+
+@app.post("/projeto/atualizacao", status_code=202)
+def solicitar_atualizacao_projeto(db: Session = Depends(get_db)):
+    """Pede ao serviço da máquina que atualize a instalação."""
+    rodando = db.query(models.Fila).filter(models.Fila.status == "running").count()
+    recusa = atualizacao.motivo_recusa(atualizacao.ler_status(), rodando)
+    if recusa:
+        raise HTTPException(status_code=recusa[0], detail=recusa[1])
+    atualizacao.solicitar()
+    return {"ok": True}
 
 
 # ─── Endpoints: Configuração ────────────────────────────────────────────────
