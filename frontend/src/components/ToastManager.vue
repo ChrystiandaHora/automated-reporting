@@ -22,11 +22,14 @@
         >&times;</button>
       </div>
     </TransitionGroup>
+    <!-- Na mesma coluna dos toasts, para um não cobrir o outro -->
+    <AtualizacaoPopup />
   </div>
 </template>
 
 <script setup lang="ts">
 import { useToastStore } from '../stores/toast'
+import AtualizacaoPopup from './AtualizacaoPopup.vue'
 
 const toastStore = useToastStore()
 

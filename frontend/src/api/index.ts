@@ -187,10 +187,27 @@ export interface FilaLogItem {
   titulo_atividade?: string
 }
 
+export interface Novidade {
+  hash: string
+  data: string
+  tipo: 'feat' | 'fix'
+  escopo: string | null
+  titulo: string
+  corpo: string
+  instalado: boolean
+}
+
 export interface ProjetoAtualizacao {
+  atualizador_ativo: boolean
   has_update: boolean
   behind_count: number
-  error?: string
+  commit_local: string | null
+  commit_remoto: string | null
+  estado: 'ocioso' | 'solicitado' | 'atualizando' | 'erro'
+  erro: string | null
+  bloqueio: string | null
+  falha_consulta: string | null
+  novidades: Novidade[]
 }
 
 export interface ModelStatus {
@@ -329,7 +346,8 @@ export const api = {
     removerMultiplos: (ids: number[]) => http.post<{ ok: boolean; removed: number }>('/fila-logs/delete-multiple', { ids }).then(r => r.data),
   },
   projeto: {
-    verificarAtualizacao: () => http.get<any>('/projeto/atualizacao').then(r => r.data),
+    verificarAtualizacao: () => http.get<ProjetoAtualizacao>('/projeto/atualizacao').then(r => r.data),
+    atualizar: () => http.post<{ ok: boolean }>('/projeto/atualizacao').then(r => r.data),
   },
   modelos: {
     limits: () => http.get<ModelStatus[]>('/modelos/limits').then(r => r.data),

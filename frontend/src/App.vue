@@ -2,8 +2,9 @@
 import { onMounted, onUnmounted, computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useFilaStore } from './stores/fila'
-import { api } from './api'
 import { useToastStore } from './stores/toast'
+import { useAtualizacaoStore } from './stores/atualizacao'
+import NovidadesBotao from './components/NovidadesBotao.vue'
 import ToastManager from './components/ToastManager.vue'
 import NotificacoesSino from './components/NotificacoesSino.vue'
 import { instalarDesbloqueioAudio } from './utils/somNotificacao'
@@ -13,6 +14,7 @@ type ThemeMode = 'dark' | 'light' | 'auto'
 const route = useRoute()
 const filaStore = useFilaStore()
 const toastStore = useToastStore()
+const atualizacaoStore = useAtualizacaoStore()
 
 const activeJobsCount = computed(() => {
   return filaStore.jobs.filter(j => j.status === 'pending' || j.status === 'running').length
@@ -122,9 +124,6 @@ watch(activeJobsCount, async (newCount) => {
   }
 })
 
-const hasProjectUpdate = ref(false)
-const projectBehindCount = ref(0)
-
 const themeMode = ref<ThemeMode>('auto')
 const resolvedTheme = ref<'dark' | 'light'>('dark')
 let timerInterval: number | null = null
@@ -154,16 +153,6 @@ function setMode(mode: ThemeMode) {
     atualizarTemaAuto()
   } else {
     applyResolvedTheme(mode)
-  }
-}
-
-async function checarAtualizacaoProjeto() {
-  try {
-    const res = await api.projeto.verificarAtualizacao()
-    hasProjectUpdate.value = res.has_update
-    projectBehindCount.value = res.behind_count
-  } catch (e) {
-    console.error("Falha ao verificar atualizações do projeto:", e)
   }
 }
 
@@ -262,7 +251,7 @@ onMounted(() => {
   timerInterval = window.setInterval(atualizarTemaAuto, 60000)
 
   filaStore.startPolling()
-  checarAtualizacaoProjeto()
+  atualizacaoStore.iniciar()
 })
 
 onUnmounted(() => {
@@ -273,6 +262,7 @@ onUnmounted(() => {
     clearInterval(timerInterval)
   }
   filaStore.stopPolling()
+  atualizacaoStore.parar()
 })
 </script>
 
@@ -294,14 +284,6 @@ onUnmounted(() => {
           </defs>
         </svg>
         <span class="text-[1.35rem] font-black tracking-[0.08em] text-foreground">NEXUS</span>
-        <span
-          v-if="hasProjectUpdate"
-          class="ml-3 animate-pulse-badge cursor-pointer rounded-full bg-linear-135 from-purple-500 to-blue-500 px-2 py-0.75 align-middle text-[0.65rem] font-bold tracking-[0.02em] text-white"
-          role="status"
-          :title="`Nova atualização disponível! ${projectBehindCount} commit(s) atrás. Execute 'git pull' no terminal para atualizar o projeto.`"
-        >
-          Update {{ projectBehindCount > 0 ? `(${projectBehindCount})` : '' }}
-        </span>
       </div>
 
       <nav class="flex gap-2" aria-label="Navegação principal">
@@ -328,6 +310,7 @@ onUnmounted(() => {
 
       <div class="ml-auto flex items-center gap-3">
         <NotificacoesSino />
+        <NovidadesBotao />
 
         <button
           class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all duration-250 select-none"
